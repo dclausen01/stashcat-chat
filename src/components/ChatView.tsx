@@ -523,26 +523,24 @@ export default function ChatView({ chat, onGoHome, jumpToMessageId, jumpToMessag
     }
   }, [chat.id, chat.type]);
 
-  // Neue Videokonferenz (LiveKit, Modul "rooms"): Starten nur mit Recht,
-  // Beitreten fuer alle, sobald eine laeuft. Sonst bleibt es bei Jitsi.
+  // schul.cloud-Videokonferenz (LiveKit, Modul "rooms") — eigener Button
+  // neben Jitsi. Starten nur mit Recht, beitreten fuer alle, sobald eine laeuft.
   const conferenceAccess = useConferenceAccess(chat);
   const { status: conferenceStatus } = useChannelConference(chat, conferenceAccess.available);
   const conference = useConference();
   const conferenceRunning = conferenceStatus.participants.length > 0;
-  const useLivekit = conferenceAccess.available && (conferenceAccess.canCreate || conferenceRunning);
+  const showConference = conferenceAccess.available && (conferenceAccess.canCreate || conferenceRunning);
   const inThisConference =
     conference.active?.chatType === chat.type && conference.active.chatId === chat.id;
   const openConference = useCallback(() => {
     if (chat.type !== 'channel') return;
     void conference.open({ chatType: 'channel', chatId: chat.id, chatName: chat.name });
   }, [conference, chat.type, chat.id, chat.name]);
-  const videoButtonTitle = useLivekit
-    ? inThisConference
-      ? 'Zur Videokonferenz'
-      : conferenceRunning
-        ? 'Videokonferenz beitreten'
-        : 'Videokonferenz starten'
-    : 'Videokonferenz starten';
+  const conferenceTitle = inThisConference
+    ? 'Zur schul.cloud-Videokonferenz'
+    : conferenceRunning
+      ? 'schul.cloud-Videokonferenz beitreten'
+      : 'schul.cloud-Videokonferenz starten';
 
   // Videokonferenz starten: zeigt ein In-App-Overlay (statt eines separaten
   // Warte-Fensters) und schliesst dieses automatisch, sobald der Einladungslink
@@ -605,7 +603,6 @@ export default function ChatView({ chat, onGoHome, jumpToMessageId, jumpToMessag
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     }
   }, [meetingLoading, chat.id, chat.type, loadMessages]);
-  const onVideoButton = useLivekit ? openConference : () => void startMeeting();
 
   const loadOlder = useCallback(async () => {
     if (loadingMoreRef.current || !hasMoreRef.current) return;
@@ -1589,8 +1586,8 @@ export default function ChatView({ chat, onGoHome, jumpToMessageId, jumpToMessag
         </div>
         {/* Desktop: Action buttons inline */}
         <div className="hidden md:flex md:items-center md:gap-1 portrait-tablet:!hidden">
-          {/* Video meeting button */}
-          {useLivekit && conferenceRunning && !inThisConference && (
+          {/* schul.cloud-Videokonferenz: laufende Konferenz + eigener Button */}
+          {showConference && conferenceRunning && !inThisConference && (
             <button
               onClick={openConference}
               className="mr-1 inline-flex items-center gap-1.5 rounded-full bg-green-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-green-700"
@@ -1600,19 +1597,33 @@ export default function ChatView({ chat, onGoHome, jumpToMessageId, jumpToMessag
               Konferenz läuft · {conferenceStatus.participants.length} — Beitreten
             </button>
           )}
+          {showConference && (
+            <button
+              onClick={openConference}
+              className={clsx(
+                'touch-target inline-flex items-center justify-center rounded-lg p-2 transition hover:bg-surface-200 dark:hover:bg-surface-800',
+                inThisConference || conferenceRunning
+                  ? 'text-green-600 dark:text-green-400'
+                  : 'text-surface-600 dark:text-surface-300',
+              )}
+              title={conferenceTitle}
+              aria-label={conferenceTitle}
+            >
+              <Video size={22} />
+            </button>
+          )}
+          {/* Video meeting button (Jitsi via Chat Bot) */}
           <button
-            onClick={onVideoButton}
+            onClick={startMeeting}
             disabled={meetingLoading}
             className={clsx(
               'touch-target inline-flex items-center justify-center rounded-lg p-2 transition',
               meetingLoading
                 ? 'animate-pulse text-primary-500'
-                : inThisConference
-                  ? 'text-green-600 hover:bg-surface-200 dark:text-green-400 dark:hover:bg-surface-800'
-                  : 'text-surface-600 hover:bg-surface-200 dark:text-surface-300 dark:hover:bg-surface-800',
+                : 'text-surface-600 hover:bg-surface-200 dark:text-surface-300 dark:hover:bg-surface-800',
             )}
-            title={videoButtonTitle}
-            aria-label={videoButtonTitle}
+            title="Videokonferenz starten"
+            aria-label="Videokonferenz starten"
           >
             {meetingLoading ? <Loader2 size={22} className="animate-spin" /> : <TvMinimalPlay size={22} />}
           </button>
@@ -1862,19 +1873,32 @@ export default function ChatView({ chat, onGoHome, jumpToMessageId, jumpToMessag
                   Markierte Nachrichten
                 </button>
               )}
-              {/* Video meeting */}
+              {/* schul.cloud-Videokonferenz */}
+              {showConference && (
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openConference();
+                  }}
+                  className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-surface-700 transition hover:bg-surface-100 dark:text-surface-200 dark:hover:bg-surface-700"
+                >
+                  <Video size={18} className={conferenceRunning || inThisConference ? 'text-green-500' : 'text-surface-400'} />
+                  {conferenceRunning && !inThisConference
+                    ? `Konferenz läuft (${conferenceStatus.participants.length}) — Beitreten`
+                    : conferenceTitle}
+                </button>
+              )}
+              {/* Video meeting (Jitsi via Chat Bot) */}
               <button
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  onVideoButton();
+                  void startMeeting();
                 }}
                 disabled={meetingLoading}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-surface-700 transition hover:bg-surface-100 disabled:opacity-60 dark:text-surface-200 dark:hover:bg-surface-700"
               >
-                <TvMinimalPlay size={18} className={useLivekit && conferenceRunning ? 'text-green-500' : 'text-surface-400'} />
-                {useLivekit && conferenceRunning && !inThisConference
-                  ? `Konferenz läuft (${conferenceStatus.participants.length}) — Beitreten`
-                  : videoButtonTitle}
+                <TvMinimalPlay size={18} className="text-surface-400" />
+                Videokonferenz starten
               </button>
               {/* Phone (conversations only) */}
               {chat.type === 'conversation' && chat.userId && onStartCall && (
