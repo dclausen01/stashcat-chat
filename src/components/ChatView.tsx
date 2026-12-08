@@ -41,6 +41,7 @@ import type { CallParty } from '../api/calls';
 import { getCleanName, getParentId } from '../utils/subchannels';
 import { isMobileBridge } from '../lib/mobileBridge';
 import { bridge } from '../lib/flutterBridge';
+import { openInNewWindow } from '../lib/openWindow';
 import { useLayoutMode } from '../hooks/useLayoutMode';
 import MobileSheet from './MobileSheet';
 
@@ -524,11 +525,13 @@ export default function ChatView({ chat, onGoHome, jumpToMessageId, jumpToMessag
   // Warte-Fensters) und schliesst dieses automatisch, sobald der Einladungslink
   // im Chat gepostet wurde.
   //
-  // Moderatorenlink: window.open() laeuft hier NACH einem await, also ohne
-  // User-Aktivierung — Browser-Popup-Blocker verhindern das und liefern null.
-  // In Electron (BBZ Cloud 2) und ueber die Mobile-Bridge klappt es weiterhin
-  // direkt; nur wenn der Aufruf blockiert wurde, bietet das Overlay den Link
-  // als Button an (Klick = User-Geste und damit erlaubt).
+  // Moderatorenlink: Das Oeffnen laeuft hier NACH einem await, also ohne
+  // User-Aktivierung — Browser-Popup-Blocker verhindern das. In der BBZ Cloud 2
+  // (Electron) und ueber die Mobile-Bridge klappt es direkt. Ob sich wirklich
+  // ein Fenster geoeffnet hat, prueft openInNewWindow() (Rueckgabewert bzw.
+  // Fokuswechsel, siehe dort). Bis das feststeht, bleibt das Overlay im
+  // Ladezustand. Nur wenn nichts aufging, bietet es den Link als Button an
+  // (Klick = User-Geste und damit erlaubt).
   const startMeeting = useCallback(async () => {
     if (meetingLoading) return;
     setMeetingError(null);
@@ -558,14 +561,18 @@ export default function ChatView({ chat, onGoHome, jumpToMessageId, jumpToMessag
         await loadMessages();
       }
       const tabLink = result.moderatorLink ?? result.inviteLink;
-      setMeetingLoading(false);
-      if (!tabLink) return;
-      if (mobile) {
-        bridge.jitsi(tabLink);
+      if (!tabLink || mobile) {
+        setMeetingLoading(false);
+        if (tabLink) bridge.jitsi(tabLink);
         return;
       }
-      const opened = window.open(tabLink, '_blank', 'noopener,noreferrer');
-      // null → vom Popup-Blocker verworfen. Ohne diesen Zweig wuerde der
+      // Nicht window.open(…, 'noopener'): das liefert laut Spec immer null,
+      // auch wenn das Fenster aufgeht — das Overlay meldete dann faelschlich
+      // einen Popup-Blocker, und "Jetzt beitreten" oeffnete die Konferenz ein
+      // zweites Mal.
+      const opened = await openInNewWindow(tabLink);
+      setMeetingLoading(false);
+      // Nichts aufgegangen → Link anbieten. Ohne diesen Zweig wuerde der
       // Moderatorenlink kommentarlos verschwinden.
       if (!opened) setMeetingPendingLink(tabLink);
     } catch (err) {
