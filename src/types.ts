@@ -145,6 +145,10 @@ export interface BroadcastMember {
 export interface Company {
   id: string;
   name: string;
+  /** Aktivierte Marktplatz-Module, z. B. "rooms" (neue Videokonferenz). */
+  marketplace_modules?: string[];
+  /** Rechte des eigenen Nutzers in dieser Firma, z. B. "create_conference_room". */
+  permission?: string[];
 }
 
 export interface LoginDevice {

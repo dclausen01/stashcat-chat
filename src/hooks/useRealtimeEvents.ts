@@ -291,6 +291,10 @@ function ensureSharedEventSource() {
   sharedEs.addEventListener('call_created', (e) => dispatchToHandlers(e, 'call_created'));
   sharedEs.addEventListener('call_signal', (e) => dispatchToHandlers(e, 'call_signal'));
   sharedEs.addEventListener('call_change', (e) => dispatchToHandlers(e, 'call_change'));
+  // Neue Videokonferenz (LiveKit): Raum gestartet, Teilnehmer kommen/gehen.
+  for (const name of ['livekit_room_started', 'livekit_participant_joined', 'livekit_participant_left']) {
+    sharedEs.addEventListener(name, (e) => dispatchToHandlers(e, name));
+  }
   sharedEs.addEventListener('heartbeat', () => {
     // Server sends named heartbeat events — just update the watchdog timestamp
     lastEventTime = Date.now();

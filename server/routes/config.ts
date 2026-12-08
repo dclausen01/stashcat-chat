@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import fs from 'node:fs';
+import { livekitCspSources } from '../lib/livekit';
 
 const router = Router();
 
@@ -9,7 +10,7 @@ const router = Router();
  * laeuft — der Plesk/Passenger-Prozess behaelt seine Module im Speicher, bis
  * er neu startet, und ein Deploy allein sieht von aussen genauso aus.
  */
-const BUILD_MARKER = 'admin-edit-channel-type';
+const BUILD_MARKER = 'livekit-conference';
 
 /** Startzeit des Prozesses — daraus laesst sich der letzte Neustart ablesen. */
 const STARTED_AT = new Date().toISOString();
@@ -45,6 +46,9 @@ router.get('/config', (_req, res) => {
     startedAt: STARTED_AT,
     serverFileTime,
     stale: serverFileTime !== null && serverFileTime > STARTED_AT,
+    // Ist LIVEKIT_URL gesetzt, nutzt das Frontend die neue Videokonferenz
+    // (sofern die Schule das Modul "rooms" hat). Sonst bleibt es bei Jitsi.
+    livekitEnabled: livekitCspSources.length > 0,
   });
 });
 

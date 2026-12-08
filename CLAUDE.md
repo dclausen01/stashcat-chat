@@ -252,6 +252,10 @@ All routes are under `/api/` prefix on port 3001.
 | POST | `/api/upload/:type/:targetId` | Upload file as message attachment |
 | GET | `/api/link-preview` | Fetch OG/meta preview for a URL |
 | POST | `/api/video/start-meeting` | Start a Jitsi video meeting via Chat Bot |
+| GET | `/api/conference/:chatType/:chatId` | Running LiveKit conference of a chat + participants (`room: null` if none) |
+| POST | `/api/conference/:chatType/:chatId/join` | Join (or create) the chat's LiveKit conference → `{url, urlAllowed, token, e2eeKey, room}` |
+| POST | `/api/conference/rooms/:roomId/invite` | Ring channel members (`{userIds}`) |
+| POST | `/api/conference/rooms/:roomId/link` | Guest invite link for the conference |
 | GET | `/api/calendar/events` | List calendar events by date range |
 | GET | `/api/calendar/events/:id` | Get single calendar event |
 | POST | `/api/calendar/events` | Create event (+ optional chat notification) |
@@ -393,6 +397,49 @@ Opening the moderator link (`src/lib/openWindow.ts`, `openInNewWindow()`):
 - The helper opens without `noopener` and sets `opener = null` right away. A returned window means it opened.
 - `null` is ambiguous: a popup blocker (no user activation after the long `await`), or BBZ Cloud 2, whose `setWindowOpenHandler` opens its own app window and answers `deny`. The helper tells these apart by focus: a new window blurs the page, a new tab hides it (2 s window). If the page had no focus beforehand, this can't be detected and the helper reports `false`.
 - The overlay stays in its loading state until this is settled. Only when nothing opened does it switch to the `blocked` state with the link as a button.
+
+### Videokonferenz (schul.cloud „rooms" / LiveKit)
+
+schul.cloud has a second, newer conference system: LiveKit rooms (marketplace module `rooms`). BBZ Chat joins the same rooms as the official client, so participants from both clients meet in one room.
+
+When it is used instead of Jitsi (`useConferenceAccess` in `src/hooks/useConference.ts`, modeled on the official web client's chat header):
+- `LIVEKIT_URL` is set on the server (`/api/config` → `livekitEnabled`).
+- The chat is a **channel** whose company has `marketplace_modules` containing `rooms` (from `/company/member`; cached 5 min).
+- **Starting** requires the company permission `create_conference_room`. **Joining** a running conference is open to every member.
+- Not in the Flutter WebView (`isMobileBridge()`; camera/mic not wired there yet), and only when the browser has WebRTC.
+- Otherwise the video icon keeps starting Jitsi via the Chat Bot.
+
+Stashcat API (`server/routes/conference.ts`):
+- `/conference/get {chat_id, chat_type}` → `payload.room`, or a `not_found` error when nothing runs.
+- `/conference/join {id}` → `access_token`.
+- `/conference/create {chat_id, chat_type, encryption_type, encrypted_encryption_key, encrypted_encryption_key_iv}` → `conference_room` + `access_token`.
+- `/conference/invite {room_id, user_ids, emails}` rings members or returns a guest `invite_url`.
+- `/conference/list_participants {id, chat_id, chat_type}`.
+- Room fields: `id, name, chat_id, chat_type, created_at, room_url, encryption_type, encryption_key, encryption_key_iv`.
+- Realtime: socket events `livekit_room_started`, `livekit_participant_joined` and `livekit_participant_left` (payload `{room: {chat_id}, data}`) are forwarded to SSE. `useChannelConference` refetches the status on them, which drives the green "Konferenz läuft · N — Beitreten" pill in the chat header.
+
+End-to-end encryption (`server/lib/livekit.ts`, must match the official client byte for byte):
+- Room key = 32 random bytes, encrypted with **AES-CBC** under the chat's AES key and a random 16-byte IV, both base64 (`encryption_type: shared_key`).
+- The server decrypts it on join and hands the browser `e2eeKey` = **base64 of the raw 32 bytes**. The browser passes that *string* to `ExternalE2EEKeyProvider.setKey()`; LiveKit derives the media key from it via PBKDF2. Passing raw bytes instead would produce a different key.
+- Encrypted chat → encrypted room. An encrypted room is never downgraded: without the chat key, joining fails.
+- If two people create a room at the same time, the server uses the returned room's key, not its own.
+- The official client's console shows the same sequence as ours (`setting up e2ee` → `set shared key {index: undefined}` → `updated e2ee enabled status … true`), which is a quick check when debugging interop.
+
+`LIVEKIT_URL` and CSP:
+- `room_url` is only known at join time, but CSP `connect-src` is fixed at page load. So the server is configured via `LIVEKIT_URL` (comma-separated; `wss://*.host` wildcards OK). Each entry allows `wss://` + `https://` for that host.
+- schul.cloud currently uses `wss://poa.meet.stashcat.com`.
+- If a `room_url` is not covered, `/join` returns `urlAllowed: false` and logs a warning; the UI then tells the user to have the admin add it.
+
+Frontend:
+- `ConferenceProvider` (`src/context/ConferenceContext.tsx`, wraps `<App />` in `main.tsx`) holds the one active conference. It lazy-loads `ConferenceView`, so livekit-client is only fetched on first join. Switching to another chat's conference asks for confirmation.
+- `src/components/conference/`:
+  - `ConferenceLobby`: camera preview, mic/cam choices persisted in localStorage.
+  - `ConferenceView`: lobby → connect → room → ended (German disconnect reasons, "Erneut beitreten").
+  - `ConferenceRoom`: grid, or focus layout for a pinned tile / screen share; minimizable to a corner window while chatting.
+  - `ConferenceParticipantsPanel`: list, ring members, copy invite link.
+  - `ConferenceDeviceMenu`: switch mic/cam/speaker.
+  - `conferenceUtils.ts`: non-component helpers.
+- E2EE worker: `import E2EEWorker from 'livekit-client/e2ee-worker?worker'` (Vite worker import; no COOP/COEP needed).
 
 Chat Bot suppression:
 - The bot's conversation is **filtered from the sidebar** (GET `/api/conversations` strips it).

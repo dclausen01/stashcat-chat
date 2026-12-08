@@ -9,6 +9,7 @@ import { ConfirmProvider } from './context/ConfirmContext';
 import { AnnouncerProvider } from './context/AnnouncerContext';
 import { PanelProvider } from './context/PanelContext';
 import { ConfigProvider } from './context/ConfigContext';
+import { ConferenceProvider } from './context/ConferenceContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import { bootstrapMobileBridge, isMobileBridge } from './lib/mobileBridge';
 import { installBbzChatGlobal } from './lib/flutterBridge';
@@ -37,7 +38,9 @@ createRoot(document.getElementById('root')!).render(
               <AnnouncerProvider>
                 <AuthProvider>
                   <PanelProvider>
-                    <App />
+                    <ConferenceProvider>
+                      <App />
+                    </ConferenceProvider>
                   </PanelProvider>
                 </AuthProvider>
               </AnnouncerProvider>

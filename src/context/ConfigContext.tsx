@@ -6,6 +6,8 @@ interface ConfigContextValue {
   nextcloudUrl: string;
   /** Host (Hostname) der Nextcloud-Instanz, z. B. "cloud.bbz-rd-eck.de". Für Link-Erkennung. */
   nextcloudHost: string;
+  /** Neue Videokonferenz (LiveKit) serverseitig konfiguriert (LIVEKIT_URL). */
+  livekitEnabled: boolean;
 }
 
 // Fallback bis der Server-Wert geladen ist. Identisch mit dem Backend-Default,
@@ -24,14 +26,15 @@ const ConfigContext = createContext<ConfigContextValue | null>(null);
 
 export function ConfigProvider({ children }: { children: ReactNode }) {
   const [nextcloudUrl, setNextcloudUrl] = useState(DEFAULT_NEXTCLOUD_URL);
+  const [livekitEnabled, setLivekitEnabled] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     getPublicConfig()
       .then((cfg) => {
-        if (!cancelled && cfg.nextcloudUrl) {
-          setNextcloudUrl(cfg.nextcloudUrl.replace(/\/+$/, ''));
-        }
+        if (cancelled) return;
+        if (cfg.nextcloudUrl) setNextcloudUrl(cfg.nextcloudUrl.replace(/\/+$/, ''));
+        setLivekitEnabled(cfg.livekitEnabled === true);
       })
       .catch((err) => {
         console.warn('[Config] Failed to load /api/config — using defaults:', err);
@@ -42,8 +45,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<ConfigContextValue>(
-    () => ({ nextcloudUrl, nextcloudHost: hostOf(nextcloudUrl) }),
-    [nextcloudUrl],
+    () => ({ nextcloudUrl, nextcloudHost: hostOf(nextcloudUrl), livekitEnabled }),
+    [nextcloudUrl, livekitEnabled],
   );
 
   return <ConfigContext value={value}>{children}</ConfigContext>;
