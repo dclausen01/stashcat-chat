@@ -41,6 +41,32 @@ export interface ConferenceAccess {
 
 const NO_ACCESS: ConferenceAccess = { available: false, canCreate: false };
 
+/**
+ * Listenfelder der Schule robust lesen. Der offizielle Client iteriert ueber
+ * die Werte (`for…in`, nur Strings) — so klappt es mit Array wie Objekt; ein
+ * Komma-String wird zur Sicherheit auch akzeptiert.
+ */
+function toList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === 'string');
+  if (typeof value === 'string') return value.split(/[\s,]+/).filter(Boolean);
+  if (value && typeof value === 'object') {
+    return Object.values(value).filter((v): v is string => typeof v === 'string');
+  }
+  return [];
+}
+
+/**
+ * Begruendung der Entscheidung einmal pro Schule in die Browser-Konsole —
+ * damit sich "Warum sehe ich den Konferenz-Button nicht?" ohne Debugger
+ * beantworten laesst.
+ */
+const loggedDecisions = new Set<string>();
+function logDecision(key: string, message: string) {
+  if (loggedDecisions.has(key)) return;
+  loggedDecisions.add(key);
+  console.info(`[Konferenz] ${message}`);
+}
+
 function browserSupportsWebRtc(): boolean {
   return typeof window !== 'undefined' && typeof window.RTCPeerConnection === 'function' && !!navigator.mediaDevices;
 }
@@ -54,23 +80,52 @@ export function useConferenceAccess(chat: ChatTarget): ConferenceAccess {
   const eligible = !!livekitEnabled && !!companyId && !isMobileBridge() && browserSupportsWebRtc();
 
   useEffect(() => {
+    if (!livekitEnabled || chat.type !== 'channel') return;
+    if (!companyId) {
+      logDecision(`nocompany:${chat.id}`, `Channel „${chat.name}“ hat keine Schul-ID — kein Konferenz-Button.`);
+      return;
+    }
+    if (isMobileBridge()) {
+      logDecision('mobile', 'In der App (WebView) noch nicht verfügbar — kein Konferenz-Button.');
+      return;
+    }
+    if (!browserSupportsWebRtc()) {
+      logDecision('webrtc', 'Browser ohne WebRTC/Kamerazugriff — kein Konferenz-Button.');
+    }
+  }, [livekitEnabled, chat.type, chat.id, chat.name, companyId]);
+
+  useEffect(() => {
     if (!eligible || !companyId) return;
     let cancelled = false;
     loadCompanies()
       .then((companies) => {
         if (cancelled) return;
         const company = companies.find((c) => String(c.id) === companyId);
-        const modules = company?.marketplace_modules ?? [];
-        const permissions = company?.permission ?? [];
-        setResult({
-          companyId,
-          access: {
-            available: modules.includes('rooms'),
-            canCreate: permissions.includes('create_conference_room'),
-          },
-        });
+        const raw = company as unknown as Record<string, unknown> | undefined;
+        const modules = toList(raw?.marketplace_modules);
+        const permissions = toList(raw?.permission);
+        const access = {
+          available: modules.includes('rooms'),
+          canCreate: permissions.includes('create_conference_room'),
+        };
+        logDecision(
+          `company:${companyId}`,
+          company
+            ? `Schule „${company.name}“ (${companyId}): Modul „rooms“ ${access.available ? 'aktiv' : 'fehlt'}` +
+                `${raw && !('marketplace_modules' in raw) ? ' (Feld marketplace_modules fehlt)' : ` (Module: ${modules.join(', ') || 'keine'})`}` +
+                `, Recht „create_conference_room“ ${access.canCreate ? 'vorhanden' : 'fehlt'}` +
+                `${raw && !('permission' in raw) ? ' (Feld permission fehlt)' : ''}.` +
+                (access.available
+                  ? access.canCreate
+                    ? ' → Konferenz-Button wird angezeigt.'
+                    : ' → Button nur, solange eine Konferenz läuft.'
+                  : ' → kein Konferenz-Button.')
+            : `Schule ${companyId} nicht in /company/member gefunden — kein Konferenz-Button.`,
+        );
+        setResult({ companyId, access });
       })
-      .catch(() => {
+      .catch((err) => {
+        logDecision(`error:${companyId}`, `Schuldaten nicht ladbar (${err instanceof Error ? err.message : String(err)}) — kein Konferenz-Button.`);
         if (!cancelled) setResult({ companyId, access: NO_ACCESS });
       });
     return () => {

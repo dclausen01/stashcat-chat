@@ -24,7 +24,8 @@ Ein moderner Browser-Client für Stashcat / schul.cloud, entwickelt für das BBZ
 - **Antworten**: Hover über eine Nachricht → "Antworten"-Button
 - **Umfragen erstellen**: Büroklammer → „Umfrage erstellen"
 - **Termine erstellen**: Büroklammer → „Termin erstellen" (vorausgewählte Teilnehmer aus dem aktuellen Chat)
-- **Videokonferenz**: Video-Icon im Chat-Header. In Channels von Schulen mit dem schul.cloud-Modul „Videokonferenz" öffnet es die neue, Ende-zu-Ende-verschlüsselte schul.cloud-Konferenz direkt im Chat: Vorraum mit Kamera-Vorschau, Bildschirmfreigabe, Geräteauswahl, Teilnehmerliste mit „Anklingeln" und Einladungslink. Die Konferenz lässt sich verkleinern und läuft weiter, während man chattet. Läuft in einem Channel schon eine Konferenz, zeigt der Chat-Kopf „Konferenz läuft · Beitreten". Teilnehmende aus der schul.cloud-App und aus dem BBZ Chat sind im selben Raum. Sonst (Direktnachrichten, Schulen ohne Modul) startet das Icon wie bisher einen Jitsi-Meeting-Link
+- **Videokonferenz (Jitsi)**: Bildschirm-Icon im Chat-Header startet einen Jitsi-Meeting-Link
+- **schul.cloud-Videokonferenz**: Kamera-Icon im Chat-Header von Channels, wenn die Schule das schul.cloud-Modul „Videokonferenz" hat (Starten mit dem entsprechenden Recht, Beitreten für alle, sobald eine läuft). Öffnet die Ende-zu-Ende-verschlüsselte schul.cloud-Konferenz direkt im Chat: Vorraum mit Kamera-Vorschau, Bildschirmfreigabe, Geräteauswahl, Teilnehmerliste mit „Anklingeln" und Einladungslink. Die Konferenz lässt sich verkleinern und läuft weiter, während man chattet. Läuft schon eine Konferenz, zeigt der Chat-Kopf „Konferenz läuft · Beitreten". Teilnehmende aus der schul.cloud-App und aus dem BBZ Chat sind im selben Raum. Warum der Button erscheint oder nicht, steht in der Browser-Konsole (Zeilen mit `[Konferenz]`)
 
 ### Channels
 
@@ -138,8 +139,11 @@ beim Laden der Seite erlaubt. Deshalb wird der Server hier eingetragen:
 - `LIVEKIT_URL=wss://poa.meet.stashcat.com` ist der Server, den schul.cloud
   derzeit nutzt. Mehrere Einträge kommagetrennt, Host-Wildcards wie
   `wss://*.meet.stashcat.com` sind erlaubt.
-- Ohne `LIVEKIT_URL` bleibt die neue Konferenz ausgeschaltet; das Video-Icon
-  startet dann wie bisher Jitsi über den Chat Bot.
+- Ohne `LIVEKIT_URL` bleibt die neue Konferenz ausgeschaltet (kein Kamera-Icon);
+  Jitsi über den Chat Bot gibt es unabhängig davon immer.
+- Wichtig: Der Server liest keine `.env`-Datei. Die Variable muss dort gesetzt
+  sein, wo auch die übrigen Umgebungsvariablen stehen (Plesk: Node.js →
+  „Umgebung"). Ob sie greift, zeigt `/api/config` (`"livekitEnabled": true`).
 - Meldet der Chat beim Beitreten „Der Konferenzserver (…) ist für den BBZ Chat
   nicht freigegeben", hat schul.cloud einen anderen Server vergeben: genau diese
   Adresse in `LIVEKIT_URL` ergänzen und das Backend neu starten. Das Backend

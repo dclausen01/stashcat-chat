@@ -402,12 +402,13 @@ Opening the moderator link (`src/lib/openWindow.ts`, `openInNewWindow()`):
 
 schul.cloud has a second, newer conference system: LiveKit rooms (marketplace module `rooms`). BBZ Chat joins the same rooms as the official client, so participants from both clients meet in one room.
 
-When it is used instead of Jitsi (`useConferenceAccess` in `src/hooks/useConference.ts`, modeled on the official web client's chat header):
+It has its **own header button** (camera icon `Video`, next to the Jitsi button `TvMinimalPlay`, which is unchanged). The button appears when (`useConferenceAccess` in `src/hooks/useConference.ts`, modeled on the official web client's chat head `showVoIPButtons`):
 - `LIVEKIT_URL` is set on the server (`/api/config` → `livekitEnabled`).
 - The chat is a **channel** whose company has `marketplace_modules` containing `rooms` (from `/company/member`; cached 5 min).
-- **Starting** requires the company permission `create_conference_room`. **Joining** a running conference is open to every member.
+- **Starting** requires the company permission `create_conference_room` (official client: `new Permissions(company.permission)`, dispatched to the store for the active company). **Joining** a running conference is open to every member.
+- Both lists are read with `toList()` (array, object values or comma string), like the official client's `for…in` over string values.
+- The decision is logged once per company to the browser console (`[Konferenz] Schule „…“: Modul „rooms“ aktiv/fehlt …`), so "why is there no button?" can be answered without a debugger.
 - Not in the Flutter WebView (`isMobileBridge()`; camera/mic not wired there yet), and only when the browser has WebRTC.
-- Otherwise the video icon keeps starting Jitsi via the Chat Bot.
 
 Stashcat API (`server/routes/conference.ts`):
 - `/conference/get {chat_id, chat_type}` → `payload.room`, or a `not_found` error when nothing runs.
