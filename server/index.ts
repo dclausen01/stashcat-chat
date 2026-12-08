@@ -651,14 +651,29 @@ async function connectRealtime(client: StashcatClient, clientKey: string) {
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
+/**
+ * Anmeldung in einem Schritt (E-Mail, Passwort, Verschluesselungskennwort).
+ * Nutzt BBZ Cloud fuer die automatische Anmeldung; das Web-Frontend meldet
+ * sich zweistufig ueber /api/login/credentials + /api/login/password an.
+ *
+ * Die beiden Schritte von `client.login()` laufen hier einzeln, damit Log und
+ * Antwort sagen, woran es scheiterte: `stage` ist 'credentials' (E-Mail oder
+ * Passwort), 'unlock' (Verschluesselungskennwort) oder 'session' (danach,
+ * keine Frage der Zugangsdaten -> 500 statt 401).
+ */
 app.post('/api/login', async (req, res) => {
+  const { email, password, securityPassword } = req.body ?? {};
+  let stage: 'credentials' | 'unlock' | 'session' = 'credentials';
   try {
-    const { email, password, securityPassword } = req.body;
     const effectiveSecurityPassword = securityPassword || password;
     const baseUrl = process.env.STASHCAT_BASE_URL || 'https://api.stashcat.com/';
 
+    serverLog('[Login] /api/login fuer', email);
     const client = new StashcatClient({ baseUrl });
-    await client.login({ email, password, securityPassword: effectiveSecurityPassword });
+    await client.loginWithoutE2E({ email, password });
+    stage = 'unlock';
+    await client.unlockE2E(effectiveSecurityPassword);
+    stage = 'session';
 
     const serialized = client.serialize();
     const token = encryptSession({
@@ -673,10 +688,15 @@ app.post('/api/login', async (req, res) => {
     cacheClient(serialized.clientKey, client);
 
     const me = await client.getMe();
+    serverLog('[Login] /api/login erfolgreich fuer', email);
     res.json({ token, user: me });
 
   } catch (err) {
-    res.status(401).json({ error: errorMessage(err, 'Login failed') });
+    const message = errorMessage(err, 'Login failed');
+    const label =
+      stage === 'credentials' ? 'E-Mail/Passwort' : stage === 'unlock' ? 'Verschluesselungskennwort' : 'nach der Anmeldung';
+    serverLog(`[Login] /api/login fehlgeschlagen (${label}) fuer ${email}: ${message}`);
+    res.status(stage === 'session' ? 500 : 401).json({ error: message, stage });
   }
 });
 
