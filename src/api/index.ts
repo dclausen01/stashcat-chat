@@ -219,6 +219,21 @@ export {
 } from './nextcloud';
 export type { NCEntry, NCQuota, NCStatus } from './nextcloud';
 
+// Videokonferenz (LiveKit)
+export {
+  getConferenceStatus,
+  joinConference,
+  inviteToConference,
+  getConferenceInviteLink,
+} from './conference';
+export type {
+  ConferenceChatType,
+  ConferenceRoomInfo,
+  ConferenceParticipantInfo,
+  ConferenceStatus,
+  ConferenceJoinInfo,
+} from './conference';
+
 // Public runtime config
 export { getPublicConfig } from './config';
 export type { PublicConfig } from './config';

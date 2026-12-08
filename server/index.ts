@@ -39,6 +39,7 @@ import linkPreviewRouter from './routes/link-preview';
 import conversationsRouter from './routes/conversations';
 import messagesRouter from './routes/messages';
 import videoRouter from './routes/video';
+import conferenceRouter from './routes/conference';
 import channelsRouter from './routes/channels';
 import filesRouter from './routes/files';
 import accountRouter from './routes/account';
@@ -51,6 +52,7 @@ import adminRouter from './routes/admin';
 import sharesRouter from './routes/shares';
 import { invalidatePermissions } from './lib/admin';
 import { isBotConversation, findChatBot } from './lib/bot';
+import { livekitCspSources } from './lib/livekit';
 import {
   generateMobileToken,
   saveMobileToken,
@@ -101,7 +103,8 @@ app.use(helmet({
       'script-src': ["'self'", onlyOfficeOrigin],
       'style-src': ["'self'", "'unsafe-inline'"],
       'img-src': ["'self'", 'data:', 'https:'],
-      'connect-src': ["'self'"],
+      // LiveKit-Konferenzserver aus LIVEKIT_URL (siehe server/lib/livekit.ts).
+      'connect-src': ["'self'", ...livekitCspSources],
       'font-src': ["'self'"],
       'object-src': ["'none'"],
       'frame-src': ["'self'", onlyOfficeOrigin],
@@ -141,6 +144,7 @@ app.use('/api', linkPreviewRouter);
 app.use('/api', conversationsRouter);
 app.use('/api', messagesRouter);
 app.use('/api', videoRouter);
+app.use('/api', conferenceRouter);
 app.use('/api', channelsRouter);
 app.use('/api', filesRouter);
 app.use('/api', accountRouter);
@@ -469,6 +473,14 @@ async function connectRealtime(client: StashcatClient, clientKey: string) {
     // die Verfuegbarkeits-Dots aktualisieren kann.
     pushSSE(clientKey, 'online_status_change', data);
   });
+
+  // Neue Videokonferenz (LiveKit): Raum gestartet, Teilnehmer kommen/gehen.
+  // Das Frontend aktualisiert daraufhin die Anzeige im Channel-Kopf.
+  for (const event of ['livekit_room_started', 'livekit_participant_joined', 'livekit_participant_left']) {
+    rt.on(event, (data: unknown) => {
+      pushSSE(clientKey, event, data);
+    });
+  }
 
   rt.on('call_created', (data: unknown) => {
     serverLog(`[Realtime] call_created for clientKey ${clientKey.slice(0, 8)}`);
