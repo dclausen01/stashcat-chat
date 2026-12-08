@@ -385,8 +385,14 @@ Stashcat provides video conferencing via a built-in "Chat Bot". The integration 
 1. **User clicks the Video icon** in the chat header (available in both channels and conversations).
 2. **Server sends `/meet`** to the Chat Bot's 1:1 conversation automatically.
 3. **Server polls** for the bot's two response messages (invite link + moderator link), parsing `stash.cat/l/` URLs.
-4. **Moderator link** opens in a new browser tab (Jitsi conference).
+4. **Moderator link** opens in a new browser tab (Jitsi conference), or in an app window inside BBZ Cloud 2.
 5. **Invite link** is posted as a formatted message in the current chat, rendered as a `VideoMeetingCard` with a "Jetzt beitreten" button.
+
+Opening the moderator link (`src/lib/openWindow.ts`, `openInNewWindow()`):
+- **Never use `window.open(url, '_blank', 'noopener')` when the result matters.** With `noopener`/`noreferrer`, `window.open` returns `null` per the HTML spec even when the tab opened. The overlay then claimed a popup blocker, and its "Jetzt beitreten" button opened the conference a second time.
+- The helper opens without `noopener` and sets `opener = null` right away. A returned window means it opened.
+- `null` is ambiguous: a popup blocker (no user activation after the long `await`), or BBZ Cloud 2, whose `setWindowOpenHandler` opens its own app window and answers `deny`. The helper tells these apart by focus: a new window blurs the page, a new tab hides it (2 s window). If the page had no focus beforehand, this can't be detected and the helper reports `false`.
+- The overlay stays in its loading state until this is settled. Only when nothing opened does it switch to the `blocked` state with the link as a button.
 
 Chat Bot suppression:
 - The bot's conversation is **filtered from the sidebar** (GET `/api/conversations` strips it).
